@@ -12,6 +12,7 @@ const SHORTCUTS = [
   { keys: "F2",         desc: "Select speaker" },
   { keys: "Ctrl+'",     desc: "Put quotes around the selected text" },
   { keys: "Ctrl+F",     desc: "Find and replace" },
+  { keys: "Ctrl+X",     desc: "With nothing selected: delete the block" },
   { keys: "Backspace",  desc: "At start: merge into previous block; when empty: delete block" },
   { keys: "Ctrl+Z",     desc: "Undo" },
   { keys: "Ctrl+Y",     desc: "Redo" },

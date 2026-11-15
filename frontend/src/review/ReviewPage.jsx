@@ -287,6 +287,17 @@ export default function ReviewPage({ jobId, onBack, authHeaders }) {
     putBlocks(updated)
   }
 
+  // Ctrl+X with nothing selected: delete the block and carry on in the next one (or the previous, if it was last)
+  function deleteBlockFromKeyboard(index) {
+    const cur = blocksRef.current
+    if (!cur) return
+    deleteBlock(index)
+    setTimeout(() => {
+      if (index < cur.length - 1) { setSelectedIndex(index); focusBlockStart(index) }
+      else if (index > 0) focusAdjacentBlock(index, -1)
+    }, 0)
+  }
+
   function deleteBlockMerge(index) {
     const cur = blocksRef.current
     if (!cur) return
@@ -463,7 +474,7 @@ export default function ReviewPage({ jobId, onBack, authHeaders }) {
     actionsRef.current = {
       openSpeakerPicker, splitUtterance, mergeIntoPrevious, focusAdjacentBlock, setInsertMenuIndex,
       insertBlock, deleteBlock, toggleQaFrom, setSelectedIndex, handleTextChange, saveBlocksNow,
-      handleAutoEdit, endFlash, undo, redo, startFind,
+      handleAutoEdit, endFlash, undo, redo, startFind, deleteBlockFromKeyboard,
     }
   })
   function rowHandlers(i) {
@@ -478,6 +489,7 @@ export default function ReviewPage({ jobId, onBack, authHeaders }) {
       onCloseInsertMenu: () => a().setInsertMenuIndex(null),
       onInsert: type => a().insertBlock(i, type),
       onDelete: () => a().deleteBlock(i),
+      onDeleteFromKeyboard: () => a().deleteBlockFromKeyboard(i),
       onToggleQa: (...args) => a().toggleQaFrom(...args),
       onSelect: () => a().setSelectedIndex(i),
       onTextChange: (...args) => a().handleTextChange(...args),

@@ -62,7 +62,7 @@ const ROLE_STYLE = {
   A: { color: "#dc2626", fontWeight: 600 },
 }
 
-function UtteranceText({ index, text, onTextChange, onAutoEdit, flash, onFlashEnd, onTextBlur, onSplitHere, onMergeIntoPrevious, onFocusNext, onFocusPrev, onSelect, textareaRef, macros }) {
+function UtteranceText({ index, text, onTextChange, onAutoEdit, flash, onFlashEnd, onTextBlur, onSplitHere, onMergeIntoPrevious, onFocusNext, onFocusPrev, onSelect, onDeleteBlock, textareaRef, macros }) {
   const mirrorRef = useRef(null)
   const measureRef = useRef(null)
   const lastAutoEditRef = useRef(null)  // the automatic change just made, until the next key: { text, caret, plain }
@@ -152,6 +152,12 @@ function UtteranceText({ index, text, onTextChange, onAutoEdit, flash, onFlashEn
             requestAnimationFrame(() => ta.setSelectionRange(lastAuto.plain.caret, lastAuto.plain.caret))
             return
           }
+          if (e.ctrlKey && (e.key === "x" || e.key === "X") && ta.selectionStart === ta.selectionEnd) {
+            // Ctrl+X with nothing selected deletes the whole block; with a selection it cuts as usual
+            e.preventDefault()
+            onDeleteBlock()
+            return
+          }
           if (e.ctrlKey && e.key === "'") {
             // Ctrl+' quotes the selected text (autoEdit.js); Ctrl+Z right after puts it back as it was
             e.preventDefault()
@@ -214,7 +220,7 @@ function UtteranceText({ index, text, onTextChange, onAutoEdit, flash, onFlashEn
 }
 
 // Memoized: a row redraws only when its own props change (see rowHandlers in ReviewPage)
-const BlockRow = memo(function BlockRow({ block, index, role, sectionIndex, isSelected, onSelect, onTextChange, onTextBlur, onRenameOne, onSplitHere, onMergeIntoPrevious, onFocusNext, onFocusPrev, audioRef, audioAvailable, insertMenuOpen, onOpenInsertMenu, onInsert, onCloseInsertMenu, onDelete, onToggleQa, segmentMap, textareaRef, macros, flash, onAutoEdit, onFlashEnd, checkMark }) {
+const BlockRow = memo(function BlockRow({ block, index, role, sectionIndex, isSelected, onSelect, onTextChange, onTextBlur, onRenameOne, onSplitHere, onMergeIntoPrevious, onFocusNext, onFocusPrev, audioRef, audioAvailable, insertMenuOpen, onOpenInsertMenu, onInsert, onCloseInsertMenu, onDelete, onDeleteFromKeyboard, onToggleQa, segmentMap, textareaRef, macros, flash, onAutoEdit, onFlashEnd, checkMark }) {
   // checkMark: "error" while Check for errors finds an issue here, "current" for the one being fixed;
   // "find" / "find-current" likewise for Find and replace matches
   const rowBg = checkMark === "current" ? "#fbd0d0" : checkMark === "error" ? "#fdeeee"
@@ -291,6 +297,7 @@ const BlockRow = memo(function BlockRow({ block, index, role, sectionIndex, isSe
             onFocusNext={onFocusNext}
             onFocusPrev={onFocusPrev}
             onSelect={onSelect}
+            onDeleteBlock={onDeleteFromKeyboard}
           />
         </div>
       </div>
@@ -360,6 +367,7 @@ const BlockRow = memo(function BlockRow({ block, index, role, sectionIndex, isSe
           onFocusNext={onFocusNext}
           onFocusPrev={onFocusPrev}
           onSelect={onSelect}
+          onDeleteBlock={onDeleteFromKeyboard}
           textareaRef={textareaRef}
         />
       </div>
