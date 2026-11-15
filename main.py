@@ -43,7 +43,13 @@ STORAGE_MAX_BYTES = 500_000_000  # the Supabase per-file upload limit, set in th
 MIXDOWN_BITRATE = "64k"
 UPLOAD_ATTEMPTS = 3
 AUDIO_URL_TTL_SECONDS = 12 * 3600  # signed audio link for the Review page; long enough for a session
-DEFAULT_AUDIO_RETENTION_DAYS = 1825  # 5 years
+DEFAULT_AUDIO_RETENTION_DAYS = 10
+# Jobs uploaded before the 10-day policy keep the old 5-year retention
+SHORT_RETENTION_START = datetime(2026, 11, 16, tzinfo=timezone.utc)
+LEGACY_AUDIO_RETENTION_DAYS = 1825
+# Bump TERMS_VERSION whenever legal/terms-of-service.html changes; every user must accept it again
+TERMS_VERSION = "2026-11-15"
+TERMS_PATH = os.path.join(os.path.dirname(__file__), "legal", "terms-of-service.html")
 
 CREDIT_PACKS = {
     "30m": {"hours": 0.5, "price_cents": 100,  "label": "30 minutes"},
@@ -440,7 +446,8 @@ def cleanup_expired_audio():
             jobs = cur.fetchall()
 
     for job in jobs:
-        retention_days = db_get_settings(job["user_id"]).get("audio_retention_days", DEFAULT_AUDIO_RETENTION_DAYS)
+        default_days = DEFAULT_AUDIO_RETENTION_DAYS if job["created_at"] >= SHORT_RETENTION_START else LEGACY_AUDIO_RETENTION_DAYS
+        retention_days = db_get_settings(job["user_id"]).get("audio_retention_days", default_days)
         if retention_days is None:
             continue  # explicit "keep forever"
         age_days = (datetime.now(timezone.utc) - job["created_at"]).days
@@ -707,6 +714,7 @@ def generate_docx(blocks, info=None, segment_map=None):
                 run.font.name = "Courier New"
                 run.font.size = Pt(12)
                 run.underline = True
+                run.bold = True
 
         elif btype in ("pause_in_proceedings", "recess_taken", "whispered_discussion", "exhibit_received"):
             for line in lines:
@@ -728,6 +736,8 @@ def generate_docx(blocks, info=None, segment_map=None):
 
 @app.post("/jobs")
 async def create_job(files: List[UploadFile] = File(...), word_boost: str = Form(default=""), user: str = Depends(require_auth)):
+    if not terms_accepted(user):
+        raise HTTPException(status_code=403, detail="Please accept the Terms of Service to continue.")
     if db_get_credits(user) <= 0:
         raise HTTPException(status_code=402, detail="No credits remaining. Please purchase more to continue.")
 
@@ -920,7 +930,37 @@ def get_settings(user: str = Depends(require_auth)):
 
 @app.put("/settings")
 def update_settings(body: dict, user: str = Depends(require_auth)):
+    body.pop("terms_accepted", None)  # only POST /terms/accept records acceptance
     return db_update_settings(user, body)
+
+
+def terms_accepted(user_id: str) -> bool:
+    accepted = db_get_settings(user_id).get("terms_accepted") or {}
+    return accepted.get("version") == TERMS_VERSION
+
+
+@app.get("/terms", response_class=HTMLResponse)
+def get_terms():
+    with open(TERMS_PATH, encoding="utf-8") as f:
+        return HTMLResponse(f.read())
+
+
+@app.get("/terms/status")
+def get_terms_status(user: str = Depends(require_auth)):
+    return {"version": TERMS_VERSION, "accepted": terms_accepted(user)}
+
+
+@app.post("/terms/accept")
+def accept_terms(body: dict, request: Request, user: str = Depends(require_auth)):
+    if body.get("version") != TERMS_VERSION:
+        raise HTTPException(status_code=409, detail="The Terms of Service have changed. Please reload and review them again.")
+    db_update_settings(user, {"terms_accepted": {
+        "version": TERMS_VERSION,
+        "accepted_at": datetime.now(timezone.utc).isoformat(),
+        "ip": request.client.host if request.client else None,
+        "user_agent": request.headers.get("user-agent"),
+    }})
+    return {"version": TERMS_VERSION, "accepted": True}
 
 
 @app.post("/billing/checkout")
@@ -1019,6 +1059,7 @@ def run_transcription(job_id: str, audio_path: str, storage_key: str, user_id: s
             os.remove(audio_path)
         return
 
+    transcript = None
     try:
         db_update_status(job_id, "transcribing")
 
@@ -1061,6 +1102,13 @@ def run_transcription(job_id: str, audio_path: str, storage_key: str, user_id: s
     finally:
         if os.path.exists(audio_path):
             os.remove(audio_path)
+        # Nothing stays at AssemblyAI: the result is saved here, and deleting the transcript also
+        # deletes the audio uploaded for it (per AssemblyAI's docs), whether it worked or failed
+        if transcript is not None and transcript.id:
+            try:
+                aai.Transcript.delete_by_id(transcript.id)
+            except Exception as e:
+                print(f"Job {job_id}: couldn't delete AssemblyAI transcript {transcript.id}: {e}")
 
 FRONTEND_DIST = os.path.join(os.path.dirname(__file__), "frontend", "dist")
 UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "uploads")

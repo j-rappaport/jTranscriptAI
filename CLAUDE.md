@@ -9,6 +9,7 @@ Court transcription SaaS. FastAPI backend + React frontend.
 - `frontend/src/review/` — transcript review UI. `ReviewPage.jsx` loads the job and edits blocks; parts: `BlockRow.jsx` (row + text box), `SpeakerPicker.jsx`, `AudioPanel.jsx`, `TranscriptInfo.jsx`, `HeaderBar.jsx`, `MacroEditor.jsx`, `ErrorCheckPanel.jsx`, `ShortcutsHelp.jsx`; hooks `useBlockSaving` (saves, stale-tab protection), `useUndoHistory`, `useErrorCheck`, `useTranscriptInfo`, `useMacros`
 - `frontend/src/checks.js` — Check for errors (spelling with nspell, duplicate speakers)
 - `frontend/src/autoEdit.js` — automatic edits while typing on the Review page (macros, auto-capitalization); each rule returns the new text and the ranges it changed, which the page flashes
+- `legal/terms-of-service.html` — Terms of Service, served at `/terms` (`.pdf` is a printed copy). Users must accept it (`frontend/src/TermsGate.jsx`) before using the app; bump `TERMS_VERSION` in `main.py` when it changes so everyone accepts again
 - `frontend/dist/` — built frontend (must be committed for deploy)
 - `uploads/` — temporary audio files
 

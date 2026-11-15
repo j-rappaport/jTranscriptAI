@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react"
 import { ClerkProvider, useAuth, SignIn, UserButton } from "@clerk/clerk-react"
 import ReviewPage from "./review/ReviewPage"
+import TermsGate from "./TermsGate"
 
 const API = import.meta.env.VITE_API_URL
 const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
@@ -69,6 +70,7 @@ function SiteFooter() {
         </div>
         <div>
           <div style={col}>Legal</div>
+          <a href={`${API}/terms`} target="_blank" rel="noreferrer" style={link}>Terms of Service</a>
           <a href="#" style={link}>Privacy Policy</a>
           <a href="#" style={link}>Accessibility</a>
         </div>
@@ -174,6 +176,7 @@ function HomePage() {
   const [renamingJob, setRenamingJob] = useState(null)  // { id, name } while a job name is being edited
   const [jobMenu, setJobMenu] = useState(null)  // id of the job whose ⋯ menu is open
   const renameCancelledRef = useRef(false)
+  const [terms, setTerms] = useState(null)  // { version, accepted } for the current Terms of Service
 
   useEffect(() => { localStorage.setItem("jt_boost_words", boostWords) }, [boostWords])
 
@@ -190,6 +193,7 @@ function HomePage() {
 
   useEffect(() => {
     if (isSignedIn) {
+      fetchTerms()
       fetchJobs()
       fetchCredits()
       const params = new URLSearchParams(window.location.search)
@@ -207,6 +211,18 @@ function HomePage() {
   async function authHeaders() {
     const token = await getToken()
     return { Authorization: `Bearer ${token}` }
+  }
+
+  async function fetchTerms() {
+    try {
+      const headers = await authHeaders()
+      const res = await fetch(`${API}/terms/status`, { headers })
+      if (!res.ok) throw new Error(res.status)
+      setTerms(await res.json())
+    } catch (e) {
+      console.error("Failed to fetch terms status", e)
+      setTerms({ version: null, accepted: true })  // don't lock the page; uploads are still refused server-side
+    }
   }
 
   async function fetchJobs() {
@@ -320,6 +336,10 @@ function HomePage() {
         headers,
         body: formData
       })
+      if (res.status === 403) {
+        fetchTerms()
+        return
+      }
       if (res.status === 402) {
         setShowBuyCredits(true)
         setError("No credits remaining.")
@@ -369,6 +389,15 @@ function HomePage() {
   if (!isLoaded) return null
 
   if (!isSignedIn) return <SignInPage />
+
+  if (!terms) return null
+  if (!terms.accepted) {
+    return <TermsGate
+      version={terms.version}
+      authHeaders={authHeaders}
+      onAccepted={() => setTerms({ ...terms, accepted: true })}
+    />
+  }
 
   if (reviewing && jobId) {
     return <ReviewPage
