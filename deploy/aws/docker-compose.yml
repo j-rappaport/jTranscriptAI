@@ -22,6 +22,8 @@ services:
     env_file: .env
     environment:
       PORT: "8000"
+      # Only Caddy can reach the app, so trust its X-Forwarded-For (real client IP, e.g. for Terms acceptance)
+      FORWARDED_ALLOW_IPS: "*"
       DATABASE_URL: postgresql://crp:${DB_PASSWORD}@db:5432/crp
     depends_on:
       db:
