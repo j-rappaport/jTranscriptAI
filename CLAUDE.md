@@ -11,13 +11,14 @@ Court transcription SaaS. FastAPI backend + React frontend.
 - `frontend/src/autoEdit.js` — automatic edits while typing on the Review page (macros, auto-capitalization); each rule returns the new text and the ranges it changed, which the page flashes
 - `legal/terms-of-service.html` — Terms of Service, served at `/terms` (`.pdf` is a printed copy). Users must accept it (`frontend/src/TermsGate.jsx`) before using the app; bump `TERMS_VERSION` in `main.py` when it changes so everyone accepts again
 - `frontend/dist/` — built frontend (must be committed for deploy)
+- `deploy/aws/` — AWS server setup (see Stack); `deploy.ps1` — deploy to it
 - `uploads/` — temporary audio files; `storage/` — stored audio in local development (S3 in production)
 
 ## Stack
 - Backend: FastAPI, psycopg2, AssemblyAI
 - Frontend: React + Vite
-- Database: Postgres (Supabase, moving to AWS RDS on the `aws-migration` branch); audio in S3
-- Deploy: Railway (moving to AWS EC2, Oregon region us-west-2, AWS CLI profile `crp`)
+- Database: Postgres (Supabase, moving on the `aws-migration` branch to Postgres in Docker on the AWS server, backed up nightly to S3); audio in S3
+- Deploy: Railway (moving to one AWS EC2 server, Ohio region us-east-2, AWS CLI profile `crp`). `deploy.ps1` ships the last commit; server setup is in `deploy/aws/` (Docker Compose: Postgres, app, Caddy for HTTPS); secrets in Parameter Store under `/crp/`; no SSH, use Session Manager
 
 ## Key facts
 - Single user auth via HTTP Basic Auth (credentials in .env)
