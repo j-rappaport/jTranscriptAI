@@ -11,19 +11,19 @@ Court transcription SaaS. FastAPI backend + React frontend.
 - `frontend/src/autoEdit.js` — automatic edits while typing on the Review page (macros, auto-capitalization); each rule returns the new text and the ranges it changed, which the page flashes
 - `legal/terms-of-service.html` — Terms of Service, served at `/terms` (`.pdf` is a printed copy). Users must accept it (`frontend/src/TermsGate.jsx`) before using the app; bump `TERMS_VERSION` in `main.py` when it changes so everyone accepts again
 - `frontend/dist/` — built frontend (must be committed for deploy)
-- `uploads/` — temporary audio files
+- `uploads/` — temporary audio files; `storage/` — stored audio in local development (S3 in production)
 
 ## Stack
 - Backend: FastAPI, psycopg2, AssemblyAI
 - Frontend: React + Vite
-- Database: Supabase (Postgres)
-- Deploy: Railway
+- Database: Postgres (Supabase, moving to AWS RDS on the `aws-migration` branch); audio in S3
+- Deploy: Railway (moving to AWS EC2, Oregon region us-west-2, AWS CLI profile `crp`)
 
 ## Key facts
 - Single user auth via HTTP Basic Auth (credentials in .env)
 - Audio files deleted when new job uploaded
 - Frontend must be rebuilt (`npm run build` in frontend/) and dist committed on every frontend change
-- Local dev: uvicorn on 8000, Vite on 5173
+- Local dev: `dev.ps1` starts a local Postgres copy (portable, `%LOCALAPPDATA%\pgsql`, data in `pgdata-crp`, port 5433), uvicorn on 8000, Vite on 5173; `.env` has `LOCAL_STORAGE=1` so audio stays in `storage/`
 - Production: Railway serves everything from main.py
 
 ## Ignore

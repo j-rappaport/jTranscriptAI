@@ -4,8 +4,9 @@ __pycache__/
 *.pyc
 .env
 
-# Uploads
+# Uploads, and audio stored locally in development
 uploads/
+storage/
 
 # Node
 frontend/node_modules/

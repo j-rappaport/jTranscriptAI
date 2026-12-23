@@ -9,6 +9,9 @@ import shutil
 import errno
 import io
 import zipfile
+import hmac
+import hashlib
+import boto3
 import psycopg2
 import psycopg2.extras
 import assemblyai as aai
@@ -20,7 +23,7 @@ from docx.shared import Pt
 from docx.enum.text import WD_LINE_SPACING, WD_ALIGN_PARAGRAPH
 from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Request, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse, FileResponse
 from dotenv import load_dotenv
 from fastapi import Depends
 from typing import List
@@ -35,10 +38,11 @@ load_dotenv()
 
 stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-AUDIO_BUCKET = "audio"
-STORAGE_MAX_BYTES = 500_000_000  # the Supabase per-file upload limit, set in the project's storage settings
+# Audio is stored in this S3 bucket; without one (local development) it goes in LOCAL_STORAGE_DIR
+AUDIO_BUCKET = os.getenv("AUDIO_BUCKET")
+LOCAL_STORAGE_DIR = os.path.join(os.path.dirname(__file__), "storage")
+LOCAL_STORAGE_URL = os.getenv("LOCAL_STORAGE_URL", "http://localhost:8000")
+STORAGE_MAX_BYTES = 500_000_000
 # Mono courtroom audio loses nothing at 64 kbps, and ~29 MB/hour keeps uploads small
 MIXDOWN_BITRATE = "64k"
 UPLOAD_ATTEMPTS = 3
@@ -383,26 +387,36 @@ def extract_case_name(filename: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Supabase Storage (audio)
+# Audio storage: S3 in production (the server's IAM role grants access), a local folder in development
 # ---------------------------------------------------------------------------
 
-def _storage_headers():
-    return {
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-    }
+if not AUDIO_BUCKET and os.getenv("LOCAL_STORAGE") != "1":
+    raise RuntimeError("Set AUDIO_BUCKET (S3), or LOCAL_STORAGE=1 for local development")
+s3 = boto3.client("s3", region_name=os.getenv("AWS_REGION", "us-west-2")) if AUDIO_BUCKET else None
+# Local links only need to outlive a uvicorn reload, not to be secret from anyone but this machine
+LOCAL_SIGNING_KEY = os.getenv("LOCAL_STORAGE_SECRET", "local-dev").encode()
+
+
+def _local_path(key: str) -> str:
+    if not re.fullmatch(r"[\w-]+/[\w-]+\.\w+", key):
+        raise ValueError(f"bad storage key: {key}")
+    return os.path.join(LOCAL_STORAGE_DIR, key)
+
+
+def _local_signature(key: str, expires: int) -> str:
+    return hmac.new(LOCAL_SIGNING_KEY, f"{key}:{expires}".encode(), hashlib.sha256).hexdigest()
 
 
 def storage_upload(key: str, local_path: str):
-    mime_type, _ = mimetypes.guess_type(local_path)
-    with open(local_path, "rb") as f:
-        resp = httpx.post(
-            f"{SUPABASE_URL}/storage/v1/object/{AUDIO_BUCKET}/{key}",
-            headers={**_storage_headers(), "Content-Type": mime_type or "application/octet-stream"},
-            content=f,  # streamed from disk, so a large file isn't held in memory
-            timeout=120,
-        )
-    resp.raise_for_status()
+    if s3:
+        mime_type, _ = mimetypes.guess_type(local_path)
+        # upload_file streams from disk in parts and retries failed parts itself
+        s3.upload_file(local_path, AUDIO_BUCKET, key,
+                       ExtraArgs={"ContentType": mime_type or "application/octet-stream"})
+    else:
+        dest = _local_path(key)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(local_path, dest)
 
 
 def with_upload_retries(fn, *args):
@@ -420,23 +434,17 @@ def with_upload_retries(fn, *args):
 
 
 def storage_sign_url(key: str, expires_in: int = 3600) -> str:
-    resp = httpx.post(
-        f"{SUPABASE_URL}/storage/v1/object/sign/{AUDIO_BUCKET}/{key}",
-        headers={**_storage_headers(), "Content-Type": "application/json"},
-        json={"expiresIn": expires_in},
-        timeout=30,
-    )
-    resp.raise_for_status()
-    return f"{SUPABASE_URL}/storage/v1{resp.json()['signedURL']}"
+    if s3:
+        return s3.generate_presigned_url("get_object", Params={"Bucket": AUDIO_BUCKET, "Key": key}, ExpiresIn=expires_in)
+    expires = int(time.time()) + expires_in
+    return f"{LOCAL_STORAGE_URL}/local-audio/{key}?expires={expires}&sig={_local_signature(key, expires)}"
 
 
 def storage_delete(key: str):
-    resp = httpx.delete(
-        f"{SUPABASE_URL}/storage/v1/object/{AUDIO_BUCKET}/{key}",
-        headers=_storage_headers(),
-        timeout=30,
-    )
-    resp.raise_for_status()
+    if s3:
+        s3.delete_object(Bucket=AUDIO_BUCKET, Key=key)
+    elif os.path.exists(_local_path(key)):
+        os.remove(_local_path(key))
 
 
 def cleanup_expired_audio():
@@ -937,6 +945,16 @@ def update_settings(body: dict, user: str = Depends(require_auth)):
 def terms_accepted(user_id: str) -> bool:
     accepted = db_get_settings(user_id).get("terms_accepted") or {}
     return accepted.get("version") == TERMS_VERSION
+
+
+@app.get("/local-audio/{key:path}")
+def get_local_audio(key: str, expires: int, sig: str):
+    """Serves audio from the local storage folder (development only), like an S3 presigned link."""
+    if s3 or expires < time.time() or not hmac.compare_digest(sig, _local_signature(key, expires)):
+        raise HTTPException(status_code=403, detail="Link expired or invalid")
+    if not os.path.exists(_local_path(key)):
+        raise HTTPException(status_code=404, detail="Audio not found")
+    return FileResponse(_local_path(key))
 
 
 @app.get("/terms", response_class=HTMLResponse)
