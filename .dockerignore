@@ -1,0 +1,11 @@
+.env
+venv/
+frontend/node_modules/
+uploads/
+storage/
+examples/
+python-initial/
+__pycache__/
+*.log
+*.xlsx
+deploy/

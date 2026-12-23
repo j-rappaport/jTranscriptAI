@@ -1,0 +1,12 @@
+# Caddy gets and renews the HTTPS certificate for SITE_ADDRESS by itself
+{$SITE_ADDRESS} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:8000 {
+		# long uploads (multi-hour courtroom audio) and slow mixdowns
+		transport http {
+			read_timeout 15m
+			write_timeout 15m
+		}
+	}
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly Court Record Pro database backup
+
+[Timer]
+# 10:00 UTC = 2-3 AM Pacific
+OnCalendar=*-*-* 10:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

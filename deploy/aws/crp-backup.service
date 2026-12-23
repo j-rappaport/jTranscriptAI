@@ -1,0 +1,6 @@
+[Unit]
+Description=Court Record Pro database backup to S3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/crp-backup-db
