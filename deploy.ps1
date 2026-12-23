@@ -4,6 +4,9 @@ $ErrorActionPreference = "Stop"
 $aws = "C:\Program Files\Amazon\AWSCLIV2\aws.exe"
 $env:AWS_PROFILE = "crp"
 $env:AWS_REGION = "us-east-2"
+# Docker's build output has Unicode arrows that the Windows console codepage can't print
+$env:PYTHONIOENCODING = "utf-8"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $bucket = "crp-backups-597078796282"
 $bundle = Join-Path $env:TEMP "crp-app.tar.gz"
 
@@ -27,6 +30,8 @@ do {
     $status = & $aws ssm get-command-invocation --command-id $commandId --instance-id $instance --query Status --output text 2>$null
 } while ($status -in @("Pending", "InProgress", "Delayed", $null, ""))
 
-& $aws ssm get-command-invocation --command-id $commandId --instance-id $instance --query "[StandardOutputContent,StandardErrorContent]" --output text
+# Session Manager keeps only the end of long output, which is the part that matters
+& $aws ssm get-command-invocation --command-id $commandId --instance-id $instance --query "[StandardOutputContent,StandardErrorContent]" --output text |
+    Select-Object -Last 15
 Write-Host "Status: $status"
 if ($status -ne "Success") { exit 1 }
