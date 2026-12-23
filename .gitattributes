@@ -1,0 +1,5 @@
+# Files that run on the Linux server need Unix line endings, even when archived on Windows
+deploy/aws/** text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+*.py text eol=lf
