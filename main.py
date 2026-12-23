@@ -12,6 +12,7 @@ import zipfile
 import hmac
 import hashlib
 import boto3
+from botocore.config import Config as BotoConfig
 import psycopg2
 import psycopg2.extras
 import assemblyai as aai
@@ -392,7 +393,12 @@ def extract_case_name(filename: str) -> str:
 
 if not AUDIO_BUCKET and os.getenv("LOCAL_STORAGE") != "1":
     raise RuntimeError("Set AUDIO_BUCKET (S3), or LOCAL_STORAGE=1 for local development")
-s3 = boto3.client("s3", region_name=os.getenv("AWS_REGION", "us-west-2")) if AUDIO_BUCKET else None
+AWS_REGION = os.getenv("AWS_REGION", "us-east-2")
+# The regional endpoint: links on the global one (bucket.s3.amazonaws.com) fail for a new bucket outside us-east-1
+s3 = boto3.client(
+    "s3", region_name=AWS_REGION, endpoint_url=f"https://s3.{AWS_REGION}.amazonaws.com",
+    config=BotoConfig(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+) if AUDIO_BUCKET else None
 # Local links only need to outlive a uvicorn reload, not to be secret from anyone but this machine
 LOCAL_SIGNING_KEY = os.getenv("LOCAL_STORAGE_SECRET", "local-dev").encode()
 
