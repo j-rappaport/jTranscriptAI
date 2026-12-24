@@ -5,7 +5,7 @@ $aws = "C:\Program Files\Amazon\AWSCLIV2\aws.exe"
 $env:AWS_PROFILE = "crp-deploy"  # deploy-only key; admin work uses "aws login"
 $env:AWS_REGION = "us-east-2"
 # Docker's build output has Unicode arrows that the Windows console codepage can't print
-$env:PYTHONIOENCODING = "utf-8"
+$env:AWS_CLI_OUTPUT_ENCODING = "UTF-8"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $bucket = "crp-backups-597078796282"
 $bundle = Join-Path $env:TEMP "crp-app.tar.gz"
