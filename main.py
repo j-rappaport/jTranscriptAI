@@ -382,6 +382,14 @@ def build_segment_map(sorted_file_data):
         cursor_ms += duration_ms
     return segments
 
+def audio_duration_ms(path: str) -> int:
+    return int(float(ffmpeg.probe(path)['format']['duration']) * 1000)
+
+def format_duration(ms: int, round_up: bool = False) -> str:
+    minutes = -(-max(0, ms) // 60_000) if round_up else max(0, ms) // 60_000
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} hr {minutes} min" if hours else f"{minutes} min"
+
 def extract_case_name(filename: str) -> str:
     m = re.match(r'^(.+?)_\d{8}-\d{4}_', filename)
     return m.group(1) if m else os.path.splitext(filename)[0]
@@ -805,6 +813,15 @@ async def create_job(files: List[UploadFile] = File(...), word_boost: str = Form
         if e.errno == errno.ENOSPC:
             raise HTTPException(status_code=507, detail="Server storage is full — contact administrator.")
         raise
+
+    # Credits must cover the whole recording, not just be above zero
+    credits_ms = db_get_credits(user)
+    audio_ms = await asyncio.to_thread(audio_duration_ms, audio_path)
+    if audio_ms > credits_ms:
+        os.remove(audio_path)
+        raise HTTPException(status_code=402, detail=(
+            f"This recording is {format_duration(audio_ms, round_up=True)} long, but you have "
+            f"{format_duration(credits_ms)} of credit left. Please purchase more to continue."))
 
     storage_key = f"{user}/{job_id}{os.path.splitext(audio_path)[1]}"
     db_create_job(job_id, filename, None, user)

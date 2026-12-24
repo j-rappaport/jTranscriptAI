@@ -1,0 +1,6 @@
+[Unit]
+Description=Court Record Pro weekly security updates
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/crp-update-server

@@ -1,8 +1,17 @@
 # Court Record Pro on one EC2 server: Postgres, the app, and Caddy (HTTPS).
 # Lives in /opt/crp on the server; server-deploy.sh writes .env next to it.
+
+# Each container keeps at most 5 x 10 MB of logs, so logs can't fill the disk
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     image: postgres:17-alpine
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_DB: crp
@@ -18,6 +27,7 @@ services:
 
   app:
     build: ./app
+    logging: *logging
     restart: unless-stopped
     env_file: .env
     environment:
@@ -31,6 +41,7 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    logging: *logging
     restart: unless-stopped
     ports:
       - "80:80"

@@ -342,7 +342,7 @@ function HomePage() {
       }
       if (res.status === 402) {
         setShowBuyCredits(true)
-        setError("No credits remaining.")
+        setError((await res.json().catch(() => null))?.detail || "No credits remaining.")
         return
       }
       if (res.status === 507) {

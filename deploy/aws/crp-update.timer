@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly Court Record Pro security updates
+
+[Timer]
+# Sundays 11:00 UTC = 3-4 AM Pacific, after the nightly backup
+OnCalendar=Sun *-*-* 11:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

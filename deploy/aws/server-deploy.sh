@@ -32,11 +32,15 @@ for name in STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET; do
 done
 
 install -m 755 app/deploy/aws/backup-db.sh /usr/local/bin/crp-backup-db
-install -m 644 app/deploy/aws/crp-backup.service app/deploy/aws/crp-backup.timer /etc/systemd/system/
+install -m 755 app/deploy/aws/update-server.sh /usr/local/bin/crp-update-server
+install -m 644 app/deploy/aws/crp-backup.service app/deploy/aws/crp-backup.timer \
+  app/deploy/aws/crp-update.service app/deploy/aws/crp-update.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now crp-backup.timer
+systemctl enable --now crp-backup.timer crp-update.timer
 
-docker compose up -d --build --remove-orphans
+# --pull: rebuild on the latest Python base image, so the app gets its security fixes on every deploy
+docker compose build --pull
+docker compose up -d --remove-orphans
 docker image prune -f
 docker compose ps
 echo "Deployed to https://$SITE_ADDRESS"
