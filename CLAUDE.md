@@ -18,7 +18,7 @@ Court transcription SaaS. FastAPI backend + React frontend.
 - Backend: FastAPI, psycopg2, AssemblyAI
 - Frontend: React + Vite
 - Database: Postgres (Supabase, moving on the `aws-migration` branch to Postgres in Docker on the AWS server, backed up nightly to S3); audio in S3
-- Deploy: Railway (moving to one AWS EC2 server, Ohio region us-east-2, AWS CLI profile `crp`). `deploy.ps1` ships the last commit; server setup is in `deploy/aws/` (Docker Compose: Postgres, app, Caddy for HTTPS); secrets in Parameter Store under `/crp/`; no SSH, use Session Manager
+- Deploy: Railway (moving to one AWS EC2 server, Ohio region us-east-2). AWS CLI profiles: `crp-deploy` (deploy-only key, used by `deploy.ps1`) and `crp-admin` (short-lived, from `aws login --profile crp-admin` in a browser session; no permanent admin key). `deploy.ps1` ships the last commit; server setup is in `deploy/aws/` (Docker Compose: Postgres, app, Caddy for HTTPS); secrets in Parameter Store under `/crp/`; no SSH, use Session Manager
 
 ## Key facts
 - Single user auth via HTTP Basic Auth (credentials in .env)
