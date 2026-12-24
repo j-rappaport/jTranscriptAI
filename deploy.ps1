@@ -2,7 +2,7 @@
 # Usage: .\deploy.ps1
 $ErrorActionPreference = "Stop"
 $aws = "C:\Program Files\Amazon\AWSCLIV2\aws.exe"
-$env:AWS_PROFILE = "crp"
+$env:AWS_PROFILE = "crp-deploy"  # deploy-only key; admin work uses "aws login"
 $env:AWS_REGION = "us-east-2"
 # Docker's build output has Unicode arrows that the Windows console codepage can't print
 $env:PYTHONIOENCODING = "utf-8"
